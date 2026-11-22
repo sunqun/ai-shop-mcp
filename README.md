@@ -4,9 +4,7 @@
 
 ## 1. 背景
 
-`ai-shop-mcp`（位于 `c:\document\ai-shop-mcp`）是一个 MCP Server，把 AI 商城（`c:\document\ai-shop`）的结构化 HTTP API 封装成 `shop_*` 工具，供 Cursor / Trae 等 Agent 通过 SSE 协议调用，完成「登录 → 搜索 → 加购 → 报价 → 下单」购物闭环。
-
-商城 HTTP API 的完整契约见 [agent-api.md](agent-api.md)。
+`ai-shop-mcp` 是一个 MCP Server，把 AI 商城的结构化 HTTP API 封装成 `shop_*` 工具，供 Cursor / Trae 等 Agent 通过 SSE 协议调用，完成「登录 → 搜索 → 加购 → 报价 → 下单」购物闭环。
 
 ## 2. 项目结构
 
@@ -33,7 +31,7 @@ ai-shop-mcp/
         └── shop-reviews.ts
 ```
 
-配套 skill 位于 `- @delivery-docs/skills/ai-shop-mcp-skill.md`，负责在用户表达购物意图时触发并编排工具调用。
+配套 skill 位于 `- distribution/Skill.md`，负责在用户表达购物意图时触发并编排工具调用。
 
 ## 3. 操作路径（接入步骤）
 [distribution](distribution)
