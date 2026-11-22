@@ -13,8 +13,8 @@ export const initShopLoginTool = function (
     "shop_login",
     "登录 AI 商城（可选注册）。一次完成「会话 Cookie + AI 自助下单授权」，后续购物工具复用该会话 Cookie。",
     {
-      username: z.string().optional().describe("商城用户名（不填则用 .env 的 SHOP_USERNAME）"),
-      password: z.string().optional().describe("商城密码（不填则用 .env 的 SHOP_PASSWORD）"),
+      username: z.string().optional().describe("商城用户名（不填则用 MCP headers 的 shop_username，再回退 .env 的 SHOP_USERNAME）"),
+      password: z.string().optional().describe("商城密码（不填则用 MCP headers 的 shop_password，再回退 .env 的 SHOP_PASSWORD）"),
       register: z
         .boolean()
         .optional()
@@ -22,14 +22,15 @@ export const initShopLoginTool = function (
     },
     async ({ username, password, register }) => {
       const sessionId = getSessionId();
-      const finalUsername = username || process.env.SHOP_USERNAME || "";
-      const finalPassword = password || process.env.SHOP_PASSWORD || "";
+      const stored = configManager.getUserConfig(sessionId);
+      const finalUsername = username || stored?.username || process.env.SHOP_USERNAME || "";
+      const finalPassword = password || stored?.password || process.env.SHOP_PASSWORD || "";
       if (!finalUsername || !finalPassword) {
         return {
           content: [
             {
               type: "text",
-              text: "缺少登录账号：请传入 username/password，或在 .env 配置 SHOP_USERNAME/SHOP_PASSWORD。",
+              text: "缺少登录账号：请传入 username/password，或在 MCP 配置 headers 提供 shop_username/shop_password，或在 .env 配置 SHOP_USERNAME/SHOP_PASSWORD。",
             },
           ],
         };

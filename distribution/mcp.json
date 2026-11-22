@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ai-shop-online": {
+      "url": "https://ai-shop-mcp-production.up.railway.app/sse",
+      "headers": {
+        "shop_username": "<你的商城账号>",
+        "shop_password": "<你的商城密码>"
+      }
+    }
+  }
+}

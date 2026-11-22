@@ -36,54 +36,18 @@ ai-shop-mcp/
 配套 skill 位于 `- @delivery-docs/skills/ai-shop-mcp-skill.md`，负责在用户表达购物意图时触发并编排工具调用。
 
 ## 3. 操作路径（接入步骤）
+[distribution](distribution)
 
-### 3.1 配置 `.env`
-
-复制 `.env.example` 为 `.env`，填写：
-
-```ini
-SHOP_BASE_URL=https://ai-shop-assistant-production-c8ca90ba.up.railway.app
-PORT=8079
-SHOP_USERNAME=
-SHOP_PASSWORD=
-```
-
-| 变量 | 作用 | 说明 |
-| --- | --- | --- |
-| `SHOP_BASE_URL` | 商城后端根地址 | 不要带 `/api/v1`，代码会自动拼接 |
-| `PORT` | MCP 监听端口 | Cursor/Trae 连接 `/sse` 用 |
-| `SHOP_USERNAME` | 默认登录账号（可选） | `shop_login` 不传参时使用 |
-| `SHOP_PASSWORD` | 默认登录密码（可选） | 同上 |
-
-账号取值优先级：工具参数 > `.env` > 报错提示。
-
-### 3.2 安装与启动
+## 4. 安装与启动
 
 ```powershell
-cd c:\document\ai-shop-mcp
 npm install
 npm run dev
 ```
 
 启动后监听 `http://localhost:8079`，健康检查 `GET /health`。
 
-### 3.3 在 Trae 配置 MCP
-
-MCP 是 SSE 类型，配置使用 `url`（不是 stdio 的 `command`/`args`）：
-
-```json
-{
-  "mcpServers": {
-    "ai-shop": {
-      "url": "http://localhost:8079/sse"
-    }
-  }
-}
-```
-
-在 Trae 的 MCP 设置入口粘贴/添加该配置，指向本地 8079 端口的 `/sse`。
-
-### 3.4 购物触发
+## 5. 购物触发
 
 用户在对话中表达购物意图（如「给我买咖啡」）时，`shop-shopping` skill 被激活，LLM 按以下顺序调用 `shop_*` 工具：
 
@@ -93,7 +57,7 @@ MCP 是 SSE 类型，配置使用 `url`（不是 stdio 的 `command`/`args`）�
 4. `shop_quote`（报价，取 `quoteId`）
 5. `shop_submit_order`（下单，取 `orderGroupId`）
 
-## 4. 工具清单
+## 6. 工具清单
 
 | 工具 | 接口 | 返回值 |
 | --- | --- | --- |
@@ -105,7 +69,7 @@ MCP 是 SSE 类型，配置使用 `url`（不是 stdio 的 `command`/`args`）�
 | `shop_create_payment_link` | `/assistant/payment-links` | 支付短链 |
 | `shop_read_reviews` | `/products/reviews` | 评论分页 |
 
-## 5. 走通案例（2026-11-21 实测）
+## 7. 走通案例（2026-11-21 实测）
 
 环境：Railway `https://ai-shop-assistant-production-c8ca90ba.up.railway.app`，MCP 通过 `mcp_ai-shop` 连接，`shop-shopping` skill 触发。
 
@@ -134,7 +98,7 @@ MCP 是 SSE 类型，配置使用 `url`（不是 stdio 的 `command`/`args`）�
 ![截图](../images/ai-shop-mcp-1.png)
 ![截图](../images/ai-shop-mcp-2.png)
 
-## 6. 关键注意
+## 8. 关键注意
 
 - `cartVersion`、`quoteId` 必须原样沿链路传递，缺一或过期会报 `CART_CHANGED` / `QUOTE_EXPIRED` 等。
 - 每次 `idempotencyKey` 必须唯一，重复会被拒绝（409 `IDEMPOTENCY_KEY_REUSED`）。

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { getShopBaseUrl, SHOP_API_PREFIX, SESSION_COOKIE_NAME } from "./config";
+import { getShopBaseUrl, SHOP_API_PREFIX, SESSION_COOKIE_NAME, getMcpAuthToken, MCP_AUTH_HEADER } from "./config";
 
 export interface ShopUser {
   userid: string;
@@ -32,6 +32,13 @@ export class ShopService {
       "Content-Type": "application/json; charset=utf-8",
     };
     if (cookie) headers.Cookie = cookie;
+    return headers;
+  }
+
+  private static mcpHeaders(cookie?: string): Record<string, string> {
+    const headers = ShopService.jsonHeaders(cookie);
+    const token = getMcpAuthToken();
+    if (token) headers[MCP_AUTH_HEADER] = token;
     return headers;
   }
 
@@ -134,7 +141,7 @@ export class ShopService {
       const response = await axios.post(
         this.url("/assistant/cart/quote"),
         { cartVersion },
-        { headers: ShopService.jsonHeaders(cookie) },
+        { headers: ShopService.mcpHeaders(cookie) },
       );
       return response.data;
     } catch (error) {
@@ -153,7 +160,7 @@ export class ShopService {
       const response = await axios.post(
         this.url("/assistant/order"),
         { cartVersion, quoteId, idempotencyKey },
-        { headers: ShopService.jsonHeaders(cookie) },
+        { headers: ShopService.mcpHeaders(cookie) },
       );
       return response.data;
     } catch (error) {

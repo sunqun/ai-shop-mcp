@@ -9,3 +9,10 @@ export const SHOP_API_PREFIX = "/api/v1";
 
 // 商城服务端会话 Cookie 名（登录后由 /auth/login 或 /auth/register 下发）。
 export const SESSION_COOKIE_NAME = "ai_shop_session";
+
+// 商城服务端用于识别受信任 MCP 调用方的共享凭证；与商城 MCP_AUTH_TOKEN 保持一致。
+export const MCP_AUTH_HEADER = "x-mcp-auth-token";
+
+export function getMcpAuthToken(): string {
+  return process.env.MCP_AUTH_TOKEN?.trim() ?? "";
+}
