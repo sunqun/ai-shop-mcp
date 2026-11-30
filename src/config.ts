@@ -1,18 +1,42 @@
 // 商城 HTTP API baseURL，通过环境变量 SHOP_BASE_URL 配置。
-// 例如本地 http://localhost:3000 或 Railway 部署地址。此处不硬编码任何 token / 密钥。
 export function getShopBaseUrl(): string {
   return (process.env.SHOP_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 }
 
-// 商城结构化 HTTP API 统一前缀（见 agent-api.md）。
+// 商城结构化 HTTP API 统一前缀。
 export const SHOP_API_PREFIX = "/api/v1";
 
-// 商城服务端会话 Cookie 名（登录后由 /auth/login 或 /auth/register 下发）。
-export const SESSION_COOKIE_NAME = "ai_shop_session";
+// OAuth 实例级 client 配置（enrollment 后由管理员配置到环境变量）。
+export function getShopClientId(): string {
+  return process.env.SHOP_CLIENT_ID?.trim() ?? "";
+}
 
-// 商城服务端用于识别受信任 MCP 调用方的共享凭证；与商城 MCP_AUTH_TOKEN 保持一致。
-export const MCP_AUTH_HEADER = "x-mcp-auth-token";
+export function getShopClientSecret(): string {
+  return process.env.SHOP_CLIENT_SECRET?.trim() ?? "";
+}
 
-export function getMcpAuthToken(): string {
-  return process.env.MCP_AUTH_TOKEN?.trim() ?? "";
+export function getShopRedirectUri(): string {
+  return (process.env.SHOP_REDIRECT_URI || "http://localhost:8079/oauth/callback").trim();
+}
+
+// 授权时请求的 scope（空格分隔）。
+export const OAUTH_SCOPES = "catalog:read reviews:read cart:write order:create payment_link:create";
+
+// 启动时校验 OAuth 配置（fail-closed）：凭证缺失或回调地址不合规直接报错，避免健康检查正常但授权始终失败。
+export function validateOAuthConfig(): void {
+  if (!getShopClientId()) {
+    throw new Error("缺少 SHOP_CLIENT_ID：请先在商城完成实例登记（enrollment）后配置。");
+  }
+  if (!getShopClientSecret()) {
+    throw new Error("缺少 SHOP_CLIENT_SECRET：请先在商城完成实例登记（enrollment）后配置。");
+  }
+  let url: URL;
+  try {
+    url = new URL(getShopRedirectUri());
+  } catch {
+    throw new Error("SHOP_REDIRECT_URI 不是合法 URL。");
+  }
+  if (url.protocol !== "https:" && !["localhost", "127.0.0.1"].includes(url.hostname)) {
+    throw new Error("SHOP_REDIRECT_URI 必须为 HTTPS（本地开发可用 http://localhost）。");
+  }
 }

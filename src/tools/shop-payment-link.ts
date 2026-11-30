@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ShopService } from "../shop-service";
 import { ServerConfigManager } from "../user-config";
-import { getCookie } from "./context";
+import { getValidAccessToken } from "./context";
+import { toolErrorResult } from "./error";
 
 export const initShopPaymentLinkTool = function (
   server: McpServer,
@@ -21,20 +22,13 @@ export const initShopPaymentLinkTool = function (
         const data = await service.createPaymentLink(
           productId,
           quantity,
-          getCookie(configManager),
+          await getValidAccessToken(configManager),
         );
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `生成支付短链失败: ${error instanceof Error ? error.message : error}`,
-            },
-          ],
-        };
+        return toolErrorResult("生成支付短链失败", error);
       }
     },
   );

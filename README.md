@@ -1,41 +1,53 @@
-# AI 商城 MCP 接入指南与购物案例
+# AI 商城 MCP 接入指南
 
-本文档记录 `ai-shop-mcp` 的接入操作路径，以及一次在 Railway 环境走通的真实购物案例。
+`ai-shop-mcp` 是一个 MCP Server，把 AI 商城的结构化 HTTP API 封装成 `shop_*` 工具，供 Cursor / Trae 等 Agent 通过 SSE 协议调用，完成「OAuth 授权 → 搜索 → 加购 → 报价 → 下单」购物闭环。
 
-## 1. 背景
+## 1. 前置条件
 
-`ai-shop-mcp` 是一个 MCP Server，把 AI 商城的结构化 HTTP API 封装成 `shop_*` 工具，供 Cursor / Trae 等 Agent 通过 SSE 协议调用，完成「登录 → 搜索 → 加购 → 报价 → 下单」购物闭环。
+- 商城（`ai-shop`）已部署且可访问，`SHOP_BASE_URL` 指向其地址。
+- 已在商城完成 MCP 实例登记（enrollment），拿到 `client_id` / `client_secret`，并把回调地址配置到实例。
 
-## 2. 项目结构
+## 2. 环境变量
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `SHOP_BASE_URL` | 商城地址 | `http://localhost:3000` |
+| `SHOP_CLIENT_ID` | OAuth 实例 `client_id`（必填，缺失启动报错） | - |
+| `SHOP_CLIENT_SECRET` | OAuth 实例 `client_secret`（必填，缺失启动报错） | - |
+| `SHOP_REDIRECT_URI` | 授权回调地址 | `http://localhost:8079/oauth/callback` |
+| `PORT` | MCP 服务端口 | `8079` |
+
+授权 scope 固定为 `catalog:read reviews:read cart:write order:create payment_link:create`。
+
+## 3. 项目结构
 
 ```
 ai-shop-mcp/
-├── .env                 # 环境配置（不入库）
-├── .env.example         # 环境配置示例（占位值）
-├── package.json
-├── tsconfig.json
-└── src/
-    ├── config.ts        # SHOP_BASE_URL、/api/v1 前缀、会话 Cookie 名
-    ├── index.ts         # 入口（加载 dotenv 后启动 HTTP 服务）
-    ├── server.ts        # SSE 多会话骨架 + 工具注册 + 端口/PORT
-    ├── shop-service.ts  # 商城 HTTP API 封装（统一 Cookie 与 UTF-8）
-    ├── user-config.ts   # 按 sessionId 存 { username, password, cookie }
-    ├── request-context.ts  # AsyncLocalStorage 透传 sessionId
-    └── tools/
-        ├── shop-login.ts
-        ├── shop-search.ts
-        ├── shop-add-to-cart.ts
-        ├── shop-quote.ts
-        ├── shop-submit-order.ts
-        ├── shop-payment-link.ts
-        └── shop-reviews.ts
+├── distribution/
+│   ├── SKILL.md           # 购物 skill（触发并编排 shop_* 工具）
+│   └── mcp.json           # Trae/Cursor MCP Server 配置模板
+├── memory/                # 项目持久记忆（决策记录等）
+├── src/
+│   ├── config.ts          # SHOP_BASE_URL、/api/v1 前缀、OAuth client 配置与 scope
+│   ├── index.ts           # 入口（加载 dotenv、校验 OAuth 配置并启动）
+│   ├── server.ts          # SSE 多会话骨架 + 工具注册 + OAuth 回调 + 端口
+│   ├── shop-service.ts    # 商城 HTTP API 封装（统一 Bearer Token 与 UTF-8）
+│   ├── oauth-client.ts    # 授权 URL 构造、PKCE、换码与刷新
+│   ├── user-config.ts     # 按 sessionId 存 OAuth token 与待授权状态
+│   ├── request-context.ts # AsyncLocalStorage 透传 sessionId
+│   └── tools/
+│       ├── context.ts     # 读取/刷新 access_token（single-flight）
+│       ├── error.ts       # 统一工具错误返回
+│       ├── shop-login.ts
+│       ├── shop-search.ts
+│       ├── shop-add-to-cart.ts
+│       ├── shop-quote.ts
+│       ├── shop-submit-order.ts
+│       ├── shop-payment-link.ts
+│       └── shop-reviews.ts
+└── tests/
+    └── auth-lifecycle.test.cjs
 ```
-
-配套 skill 位于 `- distribution/Skill.md`，负责在用户表达购物意图时触发并编排工具调用。
-
-## 3. 操作路径（接入步骤）
-[distribution](distribution)
-如果连接失败，默认按照： 用账号`test` 、密码`12345678` 登录，然后帮我买一个蓝牙耳机 进行操作，商城按照这个账号登录
 
 ## 4. 安装与启动
 
@@ -44,62 +56,44 @@ npm install
 npm run dev
 ```
 
-启动后监听 `http://localhost:8079`，健康检查 `GET /health`。
+启动后监听 `http://localhost:8079`，健康检查 `GET /health`。OAuth 配置缺失或回调地址不合规会在启动时报错（fail-closed）。
 
-## 5. 购物触发
+## 5. OAuth 授权
+
+首次使用或权限不足时，`shop_login` 返回一个授权链接，需要用户在浏览器打开完成商城登录（或注册）并确认授权：
+
+1. Agent 调用 `shop_login`，得到授权链接。
+2. 用户浏览器打开链接，完成登录（或注册）并确认授权。
+3. 浏览器回调 `/oauth/callback`，MCP 自动换取并保存 access_token / refresh_token。
+4. 授权完成后继续购物；access_token 过期时 MCP 自动用 refresh_token 刷新。
+
+> `shop_login` 只发起 OAuth 授权，不能代为开启商城的「AI 自助下单」业务授权（`is_authorized`）。下单若返回 `AUTHORIZATION_REQUIRED`，需用户去商城页面手动开启后再下单。
+
+## 6. 购物流程
 
 用户在对话中表达购物意图（如「给我买咖啡」）时，`shop-shopping` skill 被激活，LLM 按以下顺序调用 `shop_*` 工具：
 
-1. `shop_login`（登录，自动完成 AI 自助下单授权）
-2. `shop_search`（搜索商品）
-3. `shop_add_to_cart`（加购锁库存，取 `cartVersion`）
-4. `shop_quote`（报价，取 `quoteId`）
-5. `shop_submit_order`（下单，取 `orderGroupId`）
+1. `shop_login`：发起 OAuth 授权（见上）。
+2. `shop_search`：自然语言搜索商品，选一个 `stock > 0` 的商品，记下 `id`。
+3. `shop_add_to_cart`：传 `items: [{ id, quantity }]` 与唯一 `idempotencyKey`，取 `cartVersion`。
+4. `shop_quote`：传 `cartVersion`，取 `quoteId`。
+5. `shop_submit_order`：传 `cartVersion` + `quoteId` + 新的 `idempotencyKey`，返回 `orderGroupId` 即成功。
 
-## 6. 工具清单
+## 7. 工具清单
 
-| 工具 | 接口 | 返回值 |
+| 工具 | 商城接口 | 返回值 |
 | --- | --- | --- |
-| `shop_login` | `/auth/login` 或 `/auth/register` | 会话 Cookie |
-| `shop_search` | `/assistant/search` | 商品列表 |
-| `shop_add_to_cart` | `/assistant/cart/reconcile` | cartVersion |
-| `shop_quote` | `/assistant/cart/quote` | quoteId |
-| `shop_submit_order` | `/assistant/order` | orderGroupId |
-| `shop_create_payment_link` | `/assistant/payment-links` | 支付短链 |
-| `shop_read_reviews` | `/products/reviews` | 评论分页 |
-
-## 7. 走通案例（2026-11-21 实测）
-
-环境：Railway `https://ai-shop-assistant-production-c8ca90ba.up.railway.app`，MCP 通过 `mcp_ai-shop` 连接，`shop-shopping` skill 触发。
-
-用户指令：「给我买咖啡」。
-
-执行链路与结果：
-
-| 步骤 | 工具 | 关键结果 |
-| --- | --- | --- |
-| 1. 注册并授权 | `shop_login` | 注册临时账号 `agent_204758123`，`isAuthorized: true` |
-| 2. 搜索 | `shop_search`（「咖啡」） | 命中 3 个商品，选有货的「濾掛咖啡綜合包（20 入）」 |
-| 3. 加购 | `shop_add_to_cart` | 商品 `P028` × 1，`cartVersion = 1` |
-| 4. 报价 | `shop_quote` | `quoteId = c1f6a980-2b95-40e9-a6ba-8240b04f0047` |
-| 5. 下单 | `shop_submit_order` | `orderGroupId = 5afc5d8f-2abb-438c-8466-90346aa20ebf` |
-
-订单详情：
-
-- 商品：`P028` 濾掛咖啡綜合包（20 入）× 1
-- 小计：599 TWD
-- 运费：100 TWD（未满 990 免运费门槛）
-- 实付：699 TWD
-- 订单号：`9a3ded64-900f-41f3-b4be-22aa391413f3`
-- 用户：`a4a05684-35a1-4190-ad08-e9ffadec3647`
-- 来源：`AI`
-
-![截图](../images/ai-shop-mcp-1.png)
-![截图](../images/ai-shop-mcp-2.png)
+| `shop_login` | `/oauth/authorize`（跳转） | 授权链接 |
+| `shop_search` | `POST /assistant/search` | 商品列表 |
+| `shop_add_to_cart` | `POST /assistant/cart/reconcile` | cartVersion |
+| `shop_quote` | `POST /assistant/cart/quote` | quoteId |
+| `shop_submit_order` | `POST /assistant/order` | orderGroupId |
+| `shop_create_payment_link` | `POST /assistant/payment-links` | 支付短链 |
+| `shop_read_reviews` | `GET /products/reviews` | 评论分页 |
 
 ## 8. 关键注意
 
-- `cartVersion`、`quoteId` 必须原样沿链路传递，缺一或过期会报 `CART_CHANGED` / `QUOTE_EXPIRED` 等。
+- `cartVersion`、`quoteId` 必须原样沿链路传递，缺一或过期会报 `CART_CHANGED` / `QUOTE_EXPIRED`。
 - 每次 `idempotencyKey` 必须唯一，重复会被拒绝（409 `IDEMPOTENCY_KEY_REUSED`）。
 - 中文搜索由 MCP 服务端按 UTF-8 处理，无需额外编码。
-- 下单前若返回 `AUTHORIZATION_REQUIRED`，说明授权未完成，重新 `shop_login`（登录会自动授权）。
+- `shop_submit_order` 需要用户已在商城开启「AI 自助下单」授权，否则返回 `AUTHORIZATION_REQUIRED`（MCP 无法代为授权）。

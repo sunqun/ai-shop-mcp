@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ShopService } from "../shop-service";
 import { ServerConfigManager } from "../user-config";
-import { getCookie } from "./context";
+import { getValidAccessToken } from "./context";
+import { toolErrorResult } from "./error";
 
 export const initShopQuoteTool = function (
   server: McpServer,
@@ -21,19 +22,12 @@ export const initShopQuoteTool = function (
     },
     async ({ cartVersion }) => {
       try {
-        const data = await service.quoteCart(cartVersion, getCookie(configManager));
+        const data = await service.quoteCart(cartVersion, await getValidAccessToken(configManager));
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `报价失败: ${error instanceof Error ? error.message : error}`,
-            },
-          ],
-        };
+        return toolErrorResult("报价失败", error);
       }
     },
   );

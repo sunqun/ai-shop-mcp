@@ -4,6 +4,7 @@
   "description": "AI 商城购物 MCP Server（SSE），封装登录/搜索/加购/报价/下单闭环",
   "main": "dist/index.js",
   "scripts": {
+    "test": "node --require tsx/cjs --test tests/*.test.cjs",
     "build": "tsc",
     "dev": "cross-env NODE_ENV=development tsx watch src/index.ts",
     "start": "node dist/index.js",

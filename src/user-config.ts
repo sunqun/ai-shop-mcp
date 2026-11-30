@@ -1,61 +1,114 @@
-/**
- * 用户配置（内存存储），以 sessionId 为 key。
- * 一次 shop_login 同时完成「会话 Cookie + AI 自助下单授权」。
- */
-export interface UserConfig {
-  username?: string;
-  password?: string;
-  cookie?: string;
+export interface TokenStore {
+  accessToken?: string;
+  refreshToken?: string;
+  tokenExpiresAt?: number;
 }
 
-interface ConfigStore {
-  [sessionId: string]: UserConfig;
+export interface PendingAuth {
+  sessionId: string;
+  codeVerifier: string;
+  createdAt: number;
+}
+
+interface StoredPendingAuth extends PendingAuth {
+  authorizationVersion: object;
+}
+
+// 授权码回调等待超时，超时后 state 视为过期作废。
+const PENDING_AUTH_TTL_MS = 10 * 60 * 1000;
+
+interface SessionState {
+  tokens: TokenStore;
+  authorizationVersion: object;
 }
 
 /**
- * 服务器端配置管理类（内存存储）。
- * 与 SSE 多会话机制配合，按 sessionId 隔离不同连接的 Cookie。
+ * 服务器端配置管理（内存存储），以 sessionId 为 key 隔离 token。
+ * OAuth 授权码回调通过 state 关联回发起授权的 session。
  */
 export class ServerConfigManager {
-  private config: ConfigStore = {};
+  private sessions = new Map<string, SessionState>();
+  private pendingAuth = new Map<string, StoredPendingAuth>();
 
   constructor() {
-    console.log("[ServerConfigManager] 初始化配置管理器");
+    const cleanup = setInterval(() => this.removeExpiredPendingAuth(), 60_000);
+    cleanup.unref();
   }
 
-  getUserConfig(sessionId: string): UserConfig | null {
-    return this.config[sessionId] || null;
+  openSession(sessionId: string): void {
+    this.closeSession(sessionId);
+    this.sessions.set(sessionId, { tokens: {}, authorizationVersion: {} });
   }
 
-  setUserConfig(sessionId: string, config: UserConfig): boolean {
-    this.config[sessionId] = config;
-    console.log(`[ServerConfigManager] 设置用户配置成功: ${sessionId}`);
+  isSessionActive(sessionId: string): boolean {
+    return this.sessions.has(sessionId);
+  }
+
+  closeSession(sessionId: string): void {
+    this.sessions.delete(sessionId);
+    this.removePendingAuthBySession(sessionId);
+  }
+
+  getTokens(sessionId: string): TokenStore {
+    return this.sessions.get(sessionId)?.tokens || {};
+  }
+
+  setTokens(sessionId: string, tokens: TokenStore, expectedTokens?: TokenStore): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session || (expectedTokens && session.tokens !== expectedTokens)) return false;
+    session.tokens = { ...session.tokens, ...tokens };
+    console.log(`[ServerConfigManager] 更新 token 成功: ${sessionId}`);
     return true;
   }
 
-  updateUserConfig(
-    sessionId: string,
-    partialConfig: Partial<UserConfig>,
-  ): boolean {
-    const existing = this.getUserConfig(sessionId);
-    if (!existing) {
-      console.error(`[ServerConfigManager] 用户配置不存在: ${sessionId}`);
-      return false;
+  removeTokens(sessionId: string): void {
+    const session = this.sessions.get(sessionId);
+    if (session) session.tokens = {};
+  }
+
+  setPendingAuth(state: string, pending: PendingAuth): void {
+    const session = this.sessions.get(pending.sessionId);
+    if (!session) throw new Error("会话已关闭，请重新连接后授权。");
+    this.removeExpiredPendingAuth();
+    // 每个会话仅保留最新授权；旧链接及已经开始的旧回调同时失效。
+    this.removePendingAuthBySession(pending.sessionId);
+    session.authorizationVersion = {};
+    this.pendingAuth.set(state, { ...pending, authorizationVersion: session.authorizationVersion });
+  }
+
+  getPendingAuth(state: string): StoredPendingAuth | null {
+    const pending = this.pendingAuth.get(state);
+    if (!pending) return null;
+    if (Date.now() - pending.createdAt > PENDING_AUTH_TTL_MS) {
+      this.pendingAuth.delete(state);
+      return null;
     }
-    this.config[sessionId] = { ...existing, ...partialConfig };
-    console.log(`[ServerConfigManager] 更新用户配置成功: ${sessionId}`);
-    return true;
+    return pending;
   }
 
-  deleteUserConfig(sessionId: string): boolean {
-    if (!this.config[sessionId]) return false;
-    delete this.config[sessionId];
-    console.log(`[ServerConfigManager] 删除用户配置成功: ${sessionId}`);
-    return true;
+  removePendingAuth(state: string): void {
+    this.pendingAuth.delete(state);
   }
 
-  clearAll(): void {
-    this.config = {};
-    console.log("[ServerConfigManager] 清空所有配置");
+  completeAuthorization(pending: StoredPendingAuth, tokens: TokenStore): boolean {
+    const session = this.sessions.get(pending.sessionId);
+    if (!session || session.authorizationVersion !== pending.authorizationVersion ||
+        Date.now() - pending.createdAt > PENDING_AUTH_TTL_MS) return false;
+    // 授权成功后也使同一版本失效，防止重复完成。
+    session.authorizationVersion = {};
+    return this.setTokens(pending.sessionId, tokens);
+  }
+
+  private removeExpiredPendingAuth(): void {
+    const now = Date.now();
+    for (const [state, pending] of this.pendingAuth) {
+      if (now - pending.createdAt > PENDING_AUTH_TTL_MS) this.pendingAuth.delete(state);
+    }
+  }
+
+  removePendingAuthBySession(sessionId: string): void {
+    for (const [state, pending] of this.pendingAuth) {
+      if (pending.sessionId === sessionId) this.pendingAuth.delete(state);
+    }
   }
 }

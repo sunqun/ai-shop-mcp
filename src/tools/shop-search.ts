@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ShopService } from "../shop-service";
 import { ServerConfigManager } from "../user-config";
-import { getCookie } from "./context";
+import { getValidAccessToken } from "./context";
+import { toolErrorResult } from "./error";
 
 export const initShopSearchTool = function (
   server: McpServer,
@@ -24,19 +25,12 @@ export const initShopSearchTool = function (
     },
     async ({ query, pageSize }) => {
       try {
-        const data = await service.search(query, pageSize ?? 20, getCookie(configManager));
+        const data = await service.search(query, pageSize ?? 20, await getValidAccessToken(configManager));
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `搜索失败: ${error instanceof Error ? error.message : error}`,
-            },
-          ],
-        };
+        return toolErrorResult("搜索失败", error);
       }
     },
   );

@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ShopService } from "../shop-service";
 import { ServerConfigManager } from "../user-config";
-import { getCookie } from "./context";
+import { getValidAccessToken } from "./context";
+import { toolErrorResult } from "./error";
 
 export const initShopAddToCartTool = function (
   server: McpServer,
@@ -30,20 +31,13 @@ export const initShopAddToCartTool = function (
         const data = await service.reconcileCart(
           items,
           idempotencyKey,
-          getCookie(configManager),
+          await getValidAccessToken(configManager),
         );
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `加购失败: ${error instanceof Error ? error.message : error}`,
-            },
-          ],
-        };
+        return toolErrorResult("加购失败", error);
       }
     },
   );

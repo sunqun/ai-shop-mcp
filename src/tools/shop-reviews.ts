@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ShopService } from "../shop-service";
 import { ServerConfigManager } from "../user-config";
-import { getCookie } from "./context";
+import { getValidAccessToken } from "./context";
+import { toolErrorResult } from "./error";
 
 export const initShopReviewsTool = function (
   server: McpServer,
@@ -27,20 +28,13 @@ export const initShopReviewsTool = function (
         const data = await service.readReviews(
           productId,
           pageSize ?? 20,
-          getCookie(configManager),
+          await getValidAccessToken(configManager),
         );
         return {
           content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
         };
       } catch (error) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `读取评论失败: ${error instanceof Error ? error.message : error}`,
-            },
-          ],
-        };
+        return toolErrorResult("读取评论失败", error);
       }
     },
   );
