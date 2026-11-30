@@ -90,12 +90,17 @@ export class ShopMcpServer {
     app.get("/oauth/callback", async (req: Request, res: Response) => {
       const code = typeof req.query.code === "string" ? req.query.code : "";
       const state = typeof req.query.state === "string" ? req.query.state : "";
+      const error = typeof req.query.error === "string" ? req.query.error : "";
       const pending = this.configManager.getPendingAuth(state);
       if (!pending) {
         res.status(400).json({ error: "无效或过期的授权请求。" });
         return;
       }
       this.configManager.removePendingAuth(state);
+      if (error) {
+        res.status(400).json({ error: `授权未完成: ${error}` });
+        return;
+      }
       try {
         const tokens = await exchangeCode(code, pending.codeVerifier);
         const saved = this.configManager.completeAuthorization(pending, {
