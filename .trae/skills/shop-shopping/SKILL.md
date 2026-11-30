@@ -9,9 +9,13 @@ description: 当用户表达购物/购买/下单意图（如「我要买一个�
 
 ## 前置条件
 
-- 已连接 ai-shop 的 SSE 端点（默认 `http://localhost:8079/sse`，端口由 `PORT` 决定）。
+- 已连接 ai-shop-mcp 的 SSE 端点：
+  - 本地：`http://localhost:8079/sse`
+  - 线上：`https://ai-shop-mcp-production.up.railway.app/sse`
 - MCP 服务端已配置 OAuth client（`SHOP_CLIENT_ID` / `SHOP_CLIENT_SECRET` / `SHOP_REDIRECT_URI`）。
-- 商城地址由 `SHOP_BASE_URL` 决定，需已运行且可访问。
+- 商城地址由 `SHOP_BASE_URL` 决定：
+  - 本地：`http://localhost:3000`
+  - 线上：`https://ai-shop-assistant-production-c8ca90ba.up.railway.app`
 
 ## OAuth 授权（未授权或权限不足时）
 
