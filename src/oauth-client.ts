@@ -44,35 +44,56 @@ function basicAuth(): string {
   return Buffer.from(`${getShopClientId()}:${getShopClientSecret()}`).toString("base64");
 }
 
+// 令牌端点按 RFC 6749 返回 { error, error_description }；这里透传具体原因，避免只看到 axios 的状态码信息。
+function throwTokenError(error: unknown): never {
+  if (axios.isAxiosError(error) && error.response) {
+    const data = error.response.data as
+      | { error?: string; error_description?: string }
+      | undefined;
+    if (data?.error) {
+      throw new Error(`${data.error}: ${data.error_description || data.error}`);
+    }
+  }
+  throw error instanceof Error ? error : new Error(String(error));
+}
+
 export async function exchangeCode(code: string, codeVerifier: string): Promise<TokenResult> {
-  const response = await axios.post(
-    `${getShopBaseUrl()}/api/oauth/token`,
-    {
-      grant_type: "authorization_code",
-      code,
-      code_verifier: codeVerifier,
-      redirect_uri: getShopRedirectUri(),
-    },
-    {
-      headers: {
-        Authorization: `Basic ${basicAuth()}`,
-        "Content-Type": "application/json",
+  try {
+    const response = await axios.post(
+      `${getShopBaseUrl()}/api/oauth/token`,
+      {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: codeVerifier,
+        redirect_uri: getShopRedirectUri(),
       },
-    },
-  );
-  return response.data as TokenResult;
+      {
+        headers: {
+          Authorization: `Basic ${basicAuth()}`,
+          "Content-Type": "application/json",
+        },
+      },
+    );
+    return response.data as TokenResult;
+  } catch (error) {
+    throwTokenError(error);
+  }
 }
 
 export async function refreshAccessToken(refreshToken: string): Promise<TokenResult> {
-  const response = await axios.post(
-    `${getShopBaseUrl()}/api/oauth/token`,
-    { grant_type: "refresh_token", refresh_token: refreshToken },
-    {
-      headers: {
-        Authorization: `Basic ${basicAuth()}`,
-        "Content-Type": "application/json",
+  try {
+    const response = await axios.post(
+      `${getShopBaseUrl()}/api/oauth/token`,
+      { grant_type: "refresh_token", refresh_token: refreshToken },
+      {
+        headers: {
+          Authorization: `Basic ${basicAuth()}`,
+          "Content-Type": "application/json",
+        },
       },
-    },
-  );
-  return response.data as TokenResult;
+    );
+    return response.data as TokenResult;
+  } catch (error) {
+    throwTokenError(error);
+  }
 }
